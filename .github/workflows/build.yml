@@ -27,7 +27,7 @@ jobs:
       - name: Build and Test ViPERDSP (MSVC Release x64)
         shell: pwsh
         run: |
-          cmake -S ViPERDSP -B build_viperdsp -DCMAKE_BUILD_TYPE=Release -DVIPERDSP_BUILD_TESTS=ON
+          cmake -S ViPERDSP -B build_viperdsp -DCMAKE_BUILD_TYPE=Release -DVIPERDSP_BUILD_TESTS=ON -DCMAKE_CXX_STANDARD=20 "-DCMAKE_CXX_FLAGS=/D_USE_MATH_DEFINES /EHsc"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build_viperdsp --config Release --parallel
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
