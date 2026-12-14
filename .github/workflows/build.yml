@@ -1,0 +1,97 @@
+name: Build ViPER4Windows (Release x64)
+
+on:
+  push:
+    branches:
+      - fix/windows-limiter-pumping
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Setup MSVC x64 Developer Environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Build and Test ViPERDSP (MSVC Release x64)
+        shell: pwsh
+        run: |
+          cmake -S ViPERDSP -B build_viperdsp -DCMAKE_BUILD_TYPE=Release -DVIPERDSP_BUILD_TESTS=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build_viperdsp --config Release --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir build_viperdsp -C Release --output-on-failure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\build_viperdsp\tests\Release\limiter_measurement.exe | Tee-Object -FilePath build_viperdsp\limiter_measurement.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build ViPER4WindowsAPO (Release x64)
+        shell: pwsh
+        run: |
+          $env:CL = '/DVERSION_CODE=260818 /DVERSION_NAME="2.0.1"'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -property installationPath
+          $v145 = Get-ChildItem "$vsPath\MSBuild\Microsoft\VC\*\Platforms\x64\PlatformToolsets\v145" -ErrorAction SilentlyContinue
+          $toolsetArg = @()
+          if (-not $v145) {
+            Write-Host "Toolset v145 not found; falling back to v143"
+            $toolsetArg = @('/p:PlatformToolset=v143')
+          }
+          MSBuild ViPER4WindowsAPO\ViPER4WindowsAPO.vcxproj /p:Configuration=Release /p:Platform=x64 @toolsetArg /m /v:minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Build ViPER4Windows Flutter App (Release x64)
+        shell: pwsh
+        run: |
+          Push-Location ViPER4Windows
+          flutter gen-l10n
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item assets\app_icon.ico windows\runner\resources\app_icon.ico -Force
+          (Get-Content pubspec.yaml) -replace '^version: .*', 'version: 2.0.1' | Set-Content pubspec.yaml
+          flutter pub get
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          flutter build windows --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+
+      - name: Build Inno Setup Installer
+        shell: pwsh
+        run: |
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          (Get-Content Installer\ViPER4Windows.iss) -replace '#define MyAppVersion ".*"', '#define MyAppVersion "2.0.1"' | Set-Content Installer\ViPER4Windows.iss
+          & $iscc Installer\ViPER4Windows.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload Release x64 Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ViPER4Windows-Release-x64
+          path: |
+            ViPER4WindowsAPO/build/Release/ViPER4WindowsAPO.dll
+            ViPER4Windows/build/windows/x64/runner/Release/**
+            build/installer/ViPER4Windows_Setup.exe
+            build_viperdsp/Release/ViPERDSP.lib
+            build_viperdsp/limiter_measurement.txt
