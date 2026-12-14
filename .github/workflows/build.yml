@@ -40,7 +40,7 @@ jobs:
       - name: Build ViPER4WindowsAPO (Release x64)
         shell: pwsh
         run: |
-          $env:CL = '/DVERSION_CODE=260818 /DVERSION_NAME="2.0.1"'
+          $env:CL = '/DVERSION_CODE=260818 /DVERSION_NAME=\"2.0.1\"'
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vsPath = & $vswhere -latest -property installationPath
           $v145 = Get-ChildItem "$vsPath\MSBuild\Microsoft\VC\*\Platforms\x64\PlatformToolsets\v145" -ErrorAction SilentlyContinue
